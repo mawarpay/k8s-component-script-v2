@@ -4,6 +4,15 @@ args:
   - --kubelet-insecure-tls
   - --kubelet-preferred-address-types=InternalIP
 
-# bypass security group
+# 2026-08-14: hostNetwork was previously enabled here (comment said "bypass
+# security group"), but that makes metrics-server bind directly to the node's
+# network namespace, where its own --secure-port=10250 collides with the
+# kubelet's port 10250 on the same host - panic: "address already in use",
+# permanent CrashLoopBackOff. The live "dev" cluster's metrics-server has
+# been running fine for weeks with hostNetwork disabled (confirmed via
+# `kubectl get deployment metrics-server -o jsonpath='{.spec.template.spec.hostNetwork}'`
+# returning empty), meaning the security-group concern this was working
+# around either never applied here or is no longer relevant. Disabled to
+# match what's actually proven to work.
 hostNetwork:
-  enabled: true
+  enabled: false

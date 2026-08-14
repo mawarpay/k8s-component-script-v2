@@ -3,19 +3,29 @@ name: Deploy cluster components
 on:
   workflow_dispatch:
     inputs:
+      env:
+        description: "Cluster tujuan"
+        required: true
+        type: choice
+        options: [dev, prod]
+        default: dev
       component:
         description: "Komponen yang di-deploy"
         required: true
         type: choice
-        options: [all, metrics-server, ingress-nginx, kube-prometheus-stack, loki, promtail, vault, secret-stores]
+        options: [all, metrics-server, ingress-nginx, kube-prometheus-stack, loki, promtail, vault, secret-stores, redis]
 
 env:
   AWS_REGION: ap-southeast-1
-  CLUSTER_NAME: prod
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      # Nama cluster EKS sama persis dengan nama environment ("dev"/"prod")
+      # sejak prod pindah ke cluster sendiri 2026-08-13 - lihat catatan di
+      # deploy-service.yml untuk alasannya.
+      CLUSTER_NAME: ${{ inputs.env }}
     steps:
       - uses: actions/checkout@v4
 
@@ -35,13 +45,21 @@ jobs:
           helm repo add grafana https://grafana.github.io/helm-charts
           helm repo add hashicorp https://helm.releases.hashicorp.com
           helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server
+          helm repo add bitnami https://charts.bitnami.com/bitnami
           helm repo update
-        
-      # - name: metrics-server
-      #   if: inputs.component == 'metrics-server' || inputs.component == 'all'
-      #   run: |
-      #     helm upgrade --install metrics-server metrics-server/metrics-server \
-      #       -n kube-system --wait --timeout 5m
+
+      # Re-enabled 2026-08-14: ini di-comment sebelumnya (lihat riwayat git)
+      # kemungkinan karena crash loop "bind: address already in use" pada
+      # port 10250 - metrics-server bentrok dengan port kubelet sendiri saat
+      # hostNetwork aktif. Akar masalahnya sudah diperbaiki di
+      # components/metrics-server/values.yaml (hostNetwork dimatikan), jadi
+      # step ini aman dipakai lagi di kedua cluster.
+      - name: metrics-server
+        if: inputs.component == 'metrics-server' || inputs.component == 'all'
+        run: |
+          helm upgrade --install metrics-server metrics-server/metrics-server \
+            -n kube-system --create-namespace \
+            -f components/metrics-server/values.yaml --wait --timeout 5m
 
       - name: ingress-nginx
         if: inputs.component == 'ingress-nginx' || inputs.component == 'all'
@@ -69,21 +87,57 @@ jobs:
         run: |
           helm upgrade --install promtail grafana/promtail \
             -n monitoring \
-            -f components/promtail/values.yaml 
+            -f components/promtail/values.yaml
 
+      # Sejak 2026-08-13 prod punya Vault sendiri di cluster prod (bukan lagi
+      # instance yang sama dengan dev) - values file dipilih per environment.
       - name: vault
         if: inputs.component == 'vault' || inputs.component == 'all'
         run: |
+          VALUES=components/vault/values.yaml
+          if [ "${{ inputs.env }}" = "prod" ]; then
+            VALUES=components/vault/values-prod.yaml
+          fi
           helm upgrade --install vault hashicorp/vault \
           -n vault --create-namespace \
-          -f components/vault/values.yaml
+          -f "$VALUES"
 
-      # ClusterSecretStore per environment. Role Vault "eso-prod" harus sudah
-      # dibuat lebih dulu - lihat components/external-secrets/README.md, bagian
-      # ini tidak bisa diotomatiskan dari sini karena butuh token root Vault.
+      # ClusterSecretStore per environment, dan sejak 2026-08-13 per cluster
+      # juga: cluster dev cuma butuh vault-kv (vault lokal dev), cluster prod
+      # cuma butuh vault-kv-prod (vault lokal prod). Role Vault "eso"/"eso-prod"
+      # harus sudah dibuat lebih dulu di vault masing-masing cluster - lihat
+      # components/external-secrets/README.md, bagian ini tidak bisa
+      # diotomatiskan dari sini karena butuh token root Vault.
       - name: secret-stores
         if: inputs.component == 'secret-stores' || inputs.component == 'all'
         run: |
-          kubectl apply -f components/external-secrets/clustersecretstore-dev.yaml
-          kubectl apply -f components/external-secrets/clustersecretstore-prod.yaml
+          if [ "${{ inputs.env }}" = "prod" ]; then
+            kubectl apply -f components/external-secrets/clustersecretstore-prod.yaml
+          else
+            kubectl apply -f components/external-secrets/clustersecretstore-dev.yaml
+          fi
           kubectl get clustersecretstore
+
+      # Bitnami redis cuma untuk dev (namespace default, cluster dev) sejak
+      # prod pindah ke AWS ElastiCache pada 2026-08-10 - lihat
+      # components/redis/README.md bagian "Prod: AWS ElastiCache" untuk alasan
+      # dan cara provisioning ElastiCache-nya (manual, di luar workflow ini
+      # karena bikin resource AWS berbayar dan bukan operasi idempoten
+      # "redeploy tiap kali"). Cluster prod tidak pernah butuh step ini.
+      #
+      # ExternalSecret diterapkan lebih dulu dan ditunggu sampai tersinkron:
+      # chart memakai auth.existingSecret, pod redis gagal start kalau secret
+      # itu belum ada.
+      - name: redis
+        if: (inputs.component == 'redis' || inputs.component == 'all') && inputs.env == 'dev'
+        run: |
+          set -euo pipefail
+          kubectl apply -f components/redis/externalsecret-dev.yaml
+          kubectl wait --for=condition=Ready externalsecret/redis-auth \
+            -n default --timeout=120s
+          helm upgrade --install redis bitnami/redis \
+            --version 27.0.18 \
+            -n default --create-namespace \
+            -f components/redis/values.yaml \
+            --wait --timeout 5m
+          kubectl get pods -l app.kubernetes.io/name=redis -A

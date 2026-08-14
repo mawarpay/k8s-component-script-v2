@@ -1,0 +1,43 @@
+# Vault untuk cluster "prod" (instance terpisah dari vault milik cluster
+# "dev" sejak 2026-08-13 - lihat components/external-secrets/README.md).
+#
+# Sengaja disamakan strukturnya dengan components/vault/values.yaml (dev):
+# standalone raft, tanpa auto-unseal KMS, biar operasional/perawatan kedua
+# vault tetap seragam. Kalau vault dev nanti dipindah ke awskms auto-unseal,
+# lakukan hal yang sama di sini supaya keduanya tidak drift.
+server:
+  dev:
+    enabled: false
+
+  ha:
+    enabled: false
+
+  standalone:
+    enabled: true
+    config: |
+      ui = true
+      listener "tcp" {
+        tls_disable = 1
+        address     = "[::]:8200"
+        cluster_address = "[::]:8201"
+      }
+      storage "raft" {
+        path = "/vault/data"
+      }
+
+  dataStorage:
+    enabled: true
+    size: 10Gi
+    storageClass: "gp3"
+    accessMode: ReadWriteOnce
+    mountPath: "/vault/data"
+
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hosts:
+      - host: vault-prod.mawarpay.com
+        paths: ["/"]
+
+injector:
+  enabled: true

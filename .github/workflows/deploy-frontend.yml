@@ -104,8 +104,6 @@ on:
 
 env:
   AWS_REGION: ap-southeast-1
-  # Dev dan prod satu cluster - yang memisahkan keduanya adalah namespace.
-  CLUSTER_NAME: dev
 
 jobs:
   # ---------- Job 0: turunkan semua yang bergantung environment ----------
@@ -116,6 +114,7 @@ jobs:
       ns: ${{ steps.resolve.outputs.ns }}
       vault_store: ${{ steps.resolve.outputs.vault_store }}
       moving_tag: ${{ steps.resolve.outputs.moving_tag }}
+      cluster_name: ${{ steps.resolve.outputs.cluster_name }}
     steps:
       - name: Resolve environment
         id: resolve
@@ -131,11 +130,15 @@ jobs:
               NS=default
               STORE=vault-kv
               MOVING=latest
+              CLUSTER=dev
               ;;
             prod)
               NS=prod
+              # Prod punya EKS cluster + Vault sendiri sejak 2026-08-13 - lihat
+              # catatan di deploy-service.yml.
               STORE=vault-kv-prod
               MOVING=prod
+              CLUSTER=prod
               ;;
             "")
               echo '::error::input "env" (atau "namespace") wajib diisi: dev | prod.'
@@ -155,8 +158,9 @@ jobs:
           echo "ns=$NS" >> "$GITHUB_OUTPUT"
           echo "vault_store=$STORE" >> "$GITHUB_OUTPUT"
           echo "moving_tag=$MOVING" >> "$GITHUB_OUTPUT"
+          echo "cluster_name=$CLUSTER" >> "$GITHUB_OUTPUT"
 
-          echo "env=$ENV namespace=$NS store=$STORE"
+          echo "env=$ENV namespace=$NS store=$STORE cluster=$CLUSTER"
 
   # ---------- Job 1: test (Node/Vite) ----------
   test:
@@ -190,6 +194,7 @@ jobs:
       ENV: ${{ needs.setup.outputs.env }}
       NS: ${{ needs.setup.outputs.ns }}
       VAULT_STORE: ${{ needs.setup.outputs.vault_store }}
+      CLUSTER_NAME: ${{ needs.setup.outputs.cluster_name }}
     steps:
       - uses: actions/checkout@v4
 

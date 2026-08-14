@@ -1,18 +1,30 @@
 # ClusterSecretStore per environment
 
-Dev dan prod berbagi satu cluster EKS dan satu Vault. Yang memisahkan keduanya:
+**Update 2026-08-13:** dev dan prod sekarang masing-masing punya cluster EKS
+sendiri (`dev` dan `prod`, VPC yang sama) dan Vault sendiri (instance
+terpisah, bukan lagi satu instance yang dibagi). Sebelum tanggal ini,
+keduanya berbagi satu cluster + satu Vault dan dipisah murni lewat namespace
++ policy Vault - riwayat itu masih relevan untuk memahami kenapa penamaan
+(`vault-kv-prod`, `eso-prod`, path `secret/prod/*`) terlihat seperti dibuat
+untuk berbagi cluster: skema itu dipertahankan apa adanya saat migrasi supaya
+diff-nya kecil, walau sekarang isolasinya sudah dobel (cluster terpisah *dan*
+namespace/policy terpisah).
 
 | | dev | prod |
 |---|---|---|
+| cluster EKS | `dev` | `prod` |
 | namespace k8s | `default` | `prod` |
 | ClusterSecretStore | `vault-kv` | `vault-kv-prod` |
 | role Vault | `eso` | `eso-prod` |
 | path Vault | `secret/dev/*` | `secret/prod/*` |
+| Vault server | vault.vault.svc.cluster.local (cluster dev) | vault.vault.svc.cluster.local (cluster prod, instance lain) |
 
 Chart `app` memilih store lewat `vault.storeName`, dan nilainya dipaksa
 workflow deploy (`--set`) dari input `env` — tidak bisa di-override dari file
-values. Jadi tidak ada jalan untuk sebuah service di namespace `default`
-membaca `secret/prod/*` selain dengan mengubah objek cluster-scoped ini.
+values. `env` juga menentukan cluster EKS mana yang di-target (lihat
+`deploy-service.yml`/`deploy-frontend.yml`, job `setup`), jadi sekarang ada
+dua lapis penahan antara dev dan prod: cluster yang berbeda, dan (di dalam
+cluster prod) namespace+ClusterSecretStore yang dibatasi `conditions`.
 
 ## Terapkan
 

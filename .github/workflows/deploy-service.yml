@@ -87,10 +87,6 @@ on:
 
 env:
   AWS_REGION: ap-southeast-1
-  # Dev dan prod satu cluster - yang memisahkan keduanya adalah namespace,
-  # bukan cluster.
-  CLUSTER_NAME: dev
-
 
 jobs:
   # ---------- Job 0: turunkan semua yang bergantung environment ----------
@@ -101,6 +97,7 @@ jobs:
       ns: ${{ steps.resolve.outputs.ns }}
       vault_store: ${{ steps.resolve.outputs.vault_store }}
       moving_tag: ${{ steps.resolve.outputs.moving_tag }}
+      cluster_name: ${{ steps.resolve.outputs.cluster_name }}
     steps:
       - name: Resolve environment
         id: resolve
@@ -116,16 +113,23 @@ jobs:
               NS=default
               STORE=vault-kv
               MOVING=latest
+              # Cluster "dev" - dipakai bersama namespace default (dev) saja
+              # sejak prod pindah ke cluster sendiri (lihat kasus prod).
+              CLUSTER=dev
               ;;
             prod)
               NS=prod
-              # ClusterSecretStore terpisah dengan token Vault yang policy-nya
-              # cuma secret/data/prod/*. Karena dev dan prod satu cluster,
-              # ClusterSecretStore yang sama akan bikin ExternalSecret di
-              # namespace default bisa menarik secret prod - pemisahan path saja
-              # tidak menahan apa pun tanpa ini.
+              # ClusterSecretStore & cluster terpisah sepenuhnya dari dev sejak
+              # 2026-08-13: prod punya EKS cluster sendiri ("prod", EKS Auto
+              # Mode, VPC yang sama dengan dev) dan Vault sendiri. Sebelumnya
+              # dev/prod berbagi satu cluster+vault dan dipisah lewat namespace
+              # + policy Vault saja - itu ditinggalkan supaya insiden di sisi
+              # dev (mis. node/Vault dev bermasalah) tidak bisa berdampak ke
+              # prod, dan supaya bocornya kredensial dev tidak otomatis berarti
+              # akses ke prod.
               STORE=vault-kv-prod
               MOVING=prod
+              CLUSTER=prod
               ;;
             "")
               echo '::error::input "env" (atau "namespace") wajib diisi: dev | prod.'
@@ -145,8 +149,9 @@ jobs:
           echo "ns=$NS" >> "$GITHUB_OUTPUT"
           echo "vault_store=$STORE" >> "$GITHUB_OUTPUT"
           echo "moving_tag=$MOVING" >> "$GITHUB_OUTPUT"
+          echo "cluster_name=$CLUSTER" >> "$GITHUB_OUTPUT"
 
-          echo "env=$ENV namespace=$NS store=$STORE"
+          echo "env=$ENV namespace=$NS store=$STORE cluster=$CLUSTER"
 
   # ---------- Job 1: test (Go) ----------
   test:
@@ -193,6 +198,7 @@ jobs:
       NS: ${{ needs.setup.outputs.ns }}
       VAULT_STORE: ${{ needs.setup.outputs.vault_store }}
       MOVING_TAG: ${{ needs.setup.outputs.moving_tag }}
+      CLUSTER_NAME: ${{ needs.setup.outputs.cluster_name }}
     steps:
       - uses: actions/checkout@v4
 
