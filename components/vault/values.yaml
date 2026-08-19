@@ -29,7 +29,7 @@ server:
     enabled: true
     ingressClassName: nginx
     hosts:
-      - host: vault-dev.mawarpay.com
+      - host: vault-sandbox.mawarpay.com
         paths: ["/"]
 
 injector:
