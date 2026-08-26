@@ -1,16 +1,32 @@
 # Vault untuk cluster "prod" (instance terpisah dari vault milik cluster
 # "dev" sejak 2026-08-13 - lihat components/external-secrets/README.md).
 #
-# Sengaja disamakan strukturnya dengan components/vault/values.yaml (dev):
-# standalone raft, tanpa auto-unseal KMS, biar operasional/perawatan kedua
-# vault tetap seragam. Kalau vault dev nanti dipindah ke awskms auto-unseal,
-# lakukan hal yang sama di sini supaya keduanya tidak drift.
+# 2026-08-26: dipindah ke AWS KMS auto-unseal setelah insiden kehilangan
+# Shamir unseal key (5 share, threshold 3, tidak pernah dibackup) yang bikin
+# vault-0 sealed permanen dan harus di-rebuild dari nol (data lama dipulihkan
+# dari K8s Secret hasil sync ESO terakhir sebelum sealed, bukan dari Vault
+# storage-nya sendiri). Vault dev MASIH shamir manual - kalau dev nanti
+# dipindah juga, ikuti pola yang sama di sini supaya keduanya tidak drift.
+#
+# IRSA: role "vault-prod-kms-unseal" dibuat khusus untuk ini, scoped ke SA
+# vault/vault lewat OIDC provider cluster prod (yang juga baru dibuat saat
+# insiden ini - cluster prod sebelumnya tidak punya OIDC provider terdaftar
+# di IAM sama sekali, jadi IRSA belum pernah dipakai layanan apa pun di sini).
+# Policy IAM-nya cuma kms:Encrypt/Decrypt/DescribeKey/GenerateDataKey, dibatasi
+# ke key ini saja (alias/vault-prod-unseal).
+#
+# 5 Shamir key lama sekarang jadi "recovery key" (threshold 3/5) - dipakai
+# cuma untuk rekey/recovery operations, bukan unseal rutin lagi.
 server:
   dev:
     enabled: false
 
   ha:
     enabled: false
+
+  serviceAccount:
+    annotations:
+      eks.amazonaws.com/role-arn: "arn:aws:iam::672061768993:role/vault-prod-kms-unseal"
 
   standalone:
     enabled: true
@@ -23,6 +39,10 @@ server:
       }
       storage "raft" {
         path = "/vault/data"
+      }
+      seal "awskms" {
+        region     = "ap-southeast-1"
+        kms_key_id = "b9d25f9b-3350-432d-b1a0-b4ade6105c38"
       }
 
   dataStorage:
