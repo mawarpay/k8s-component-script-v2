@@ -1,0 +1,39 @@
+# PP-150: metrics/dashboards only for now (no Loki/Promtail - log
+# aggregation deliberately deferred to keep the initial footprint small on
+# already memory-tight prod nodes). Storage class is "gp3", not "gp3-auto"
+# like dev - prod's cluster only has gp2/gp3, gp3-auto does not exist there.
+#
+# grafana.adminPassword is NOT set here (unlike dev's plaintext "devadmin")
+# - admin.existingSecret points at a Secret created directly in the
+# monitoring namespace (kubectl, not committed to git, not routed through
+# Vault/ESO: vault-kv-prod's ClusterSecretStore is conditioned to the "prod"
+# namespace only, and widening that to cover "monitoring" would let anything
+# in this namespace read arbitrary secret/prod/* paths - a real security
+# boundary change that needs its own decision, not something to fold in
+# here). See cred/ locally for the generated password if you need to
+# recreate the Secret.
+grafana:
+  admin:
+    existingSecret: grafana-admin-credentials
+    userKey: admin-user
+    passwordKey: admin-password
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hosts:
+      - grafana-prod.mawarpay.com
+  persistence:
+    enabled: true
+    storageClassName: "gp3"
+    size: 5Gi
+
+prometheus:
+  prometheusSpec:
+    retention: 7d
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: "gp3"
+          resources:
+            requests:
+              storage: 20Gi
