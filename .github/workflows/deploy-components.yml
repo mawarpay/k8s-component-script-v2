@@ -68,12 +68,22 @@ jobs:
           -n ingress-nginx --create-namespace \
           -f components/ingress-nginx/values.yaml
 
+      # Prod (PP-150): grafana.admin.existingSecret points at a Secret
+      # ("grafana-admin-credentials") created directly in the monitoring
+      # namespace, not committed here and not routed through Vault/ESO - see
+      # the comment at the top of values-prod.yaml for why. That Secret must
+      # already exist before this step runs, same precondition style as
+      # redis's externalsecret wait below.
       - name: kube-prometheus-stack (grafana)
         if: inputs.component == 'kube-prometheus-stack' || inputs.component == 'all'
         run: |
+          VALUES=components/kube-prometheus-stack/values.yaml
+          if [ "${{ inputs.env }}" = "prod" ]; then
+            VALUES=components/kube-prometheus-stack/values-prod.yaml
+          fi
           helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
             -n monitoring --create-namespace \
-            -f components/kube-prometheus-stack/values.yaml
+            -f "$VALUES"
 
       - name: loki
         if: inputs.component == 'loki' || inputs.component == 'all'
