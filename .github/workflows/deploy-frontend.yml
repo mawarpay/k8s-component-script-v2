@@ -51,7 +51,7 @@ on:
         type: string
         default: ""
         description: >-
-          Contoh: https://vault-dev.mawarpay.com. Satu Vault dipakai dev dan
+          Contoh: https://vault-sandbox.mawarpay.com. Satu Vault dipakai dev dan
           prod - yang membedakan cuma path secret-nya. Kalau dikosongin, step
           Vault di-skip dan nilai VITE_* diambil dari input `api_base_url` /
           `extra_build_args` aja.

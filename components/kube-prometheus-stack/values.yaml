@@ -4,7 +4,7 @@ grafana:
     enabled: true
     ingressClassName: nginx
     hosts: 
-      - grafana-dev.mawarpay.com
+      - grafana-sandbox.mawarpay.com
   persistence:
     enabled: true
     storageClassName: "gp3-auto"
