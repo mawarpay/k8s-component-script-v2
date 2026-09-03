@@ -18,7 +18,8 @@ ingress:
   hosts:
     - host: sandbox.mawarpay.com
       paths:
-        - "/*"
+        - path: /
+          pathType: Prefix
 
 ingress-controller:
   enabled: false
