@@ -1,5 +1,6 @@
 service:
   type: ClusterIP
+  externalTrafficPolicy: null
 
 apisix:
   admin:
@@ -12,6 +13,7 @@ ingress:
   enabled: true
   annotations:
     kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
     nginx.ingress.kubernetes.io/ssl-redirect: "true"
   hosts:
     - host: sandbox.mawarpay.com
