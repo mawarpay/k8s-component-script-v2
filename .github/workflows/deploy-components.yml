@@ -13,7 +13,7 @@ on:
         description: "Komponen yang di-deploy"
         required: true
         type: choice
-        options: [all, metrics-server, ingress-nginx, kube-prometheus-stack, loki, promtail, vault, secret-stores, redis]
+        options: [all, metrics-server, ingress-nginx, kube-prometheus-stack, loki, promtail, vault, secret-stores, redis, apisix]
 
 env:
   AWS_REGION: ap-southeast-1
@@ -46,6 +46,7 @@ jobs:
           helm repo add hashicorp https://helm.releases.hashicorp.com
           helm repo add metrics-server https://kubernetes-sigs.github.io/metrics-server
           helm repo add bitnami https://charts.bitnami.com/bitnami
+          helm repo add apisix https://charts.apiseven.com
           helm repo update
 
       # Re-enabled 2026-08-14: ini di-comment sebelumnya (lihat riwayat git)
@@ -141,3 +142,18 @@ jobs:
             -f components/redis/values.yaml \
             --wait --timeout 5m
           kubectl get pods -l app.kubernetes.io/name=redis -A
+
+      - name: apisix
+        if: inputs.component == 'apisix' || inputs.component == 'all'
+        run: |
+          kubectl apply -f components/apisix/externalsecret.yaml
+          kubectl wait \
+            --for=condition=Ready \
+            externalsecret/apisix-admin-credentials \
+            -n default \
+            --timeout=120s
+          helm upgrade --install apisix apisix/apisix \
+            --version 2.17.0 \
+            -n default \
+            --create-namespace \
+            -f components/apisix/values.yaml

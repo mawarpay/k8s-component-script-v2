@@ -1,0 +1,22 @@
+service:
+  type: ClusterIP
+
+apisix:
+  admin:
+    credentials:
+      secretName: apisix-admin-credentials
+      secretAdminKey: admin
+      secretViewerKey: viewer
+
+ingress:
+  enabled: true
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  hosts:
+    - host: sandbox.mawarpay.com
+      paths:
+        - "/*"
+
+ingress-controller:
+  enabled: false
