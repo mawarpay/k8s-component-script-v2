@@ -148,32 +148,32 @@ jobs:
         run: |
           set -euo pipefail
 
-         VALUES=components/apisix/values.yaml
-         EXTERNAL_SECRET=components/apisix/externalsecret.yaml
-         NAMESPACE=default
+          VALUES=components/apisix/values.yaml
+          EXTERNAL_SECRET=components/apisix/externalsecret.yaml
+          NAMESPACE=default
 
-         if [ "${{ inputs.env }}" = "prod" ]; then
+          if [ "${{ inputs.env }}" = "prod" ]; then
             VALUES=components/apisix/values-prod.yaml
             EXTERNAL_SECRET=components/apisix/externalsecret-prod.yaml
             NAMESPACE=prod
-         fi
+          fi
 
-         echo "Environment: ${{ inputs.env }}"
-         echo "Namespace: $NAMESPACE"
-         echo "ExternalSecret: $EXTERNAL_SECRET"
-         echo "Values: $VALUES"
+          echo "Environment: ${{ inputs.env }}"
+          echo "Namespace: $NAMESPACE"
+          echo "ExternalSecret: $EXTERNAL_SECRET"
+          echo "Values: $VALUES"
 
-         kubectl apply \
-           -n "$NAMESPACE" \
-           -f "$EXTERNAL_SECRET"
+          kubectl apply \
+            -n "$NAMESPACE" \
+            -f "$EXTERNAL_SECRET"
 
-         kubectl wait \
+          kubectl wait \
             --for=condition=Ready \
             externalsecret/apisix-admin-credentials \
             -n "$NAMESPACE" \
             --timeout=120s
 
-        helm upgrade --install apisix apisix/apisix \
+          helm upgrade --install apisix apisix/apisix \
             --version 2.17.0 \
             -n "$NAMESPACE" \
             --create-namespace \
