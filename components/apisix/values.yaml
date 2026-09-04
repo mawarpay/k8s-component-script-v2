@@ -1,3 +1,5 @@
+timezone: "Asia/Jakarta"
+
 service:
   type: ClusterIP
   externalTrafficPolicy: null

@@ -1,0 +1,27 @@
+timezone: "Asia/Jakarta"
+
+service:
+  type: ClusterIP
+  externalTrafficPolicy: null
+
+apisix:
+  admin:
+    credentials:
+      secretName: apisix-admin-credentials
+      secretAdminKey: admin
+      secretViewerKey: viewer
+
+ingress:
+  enabled: true
+  annotations:
+    kubernetes.io/ingress.class: nginx
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  hosts:
+    - host: production.mawarpay.com
+      paths:
+        - path: /
+          pathType: Prefix
+
+ingress-controller:
+  enabled: false
