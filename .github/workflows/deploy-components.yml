@@ -150,11 +150,13 @@ jobs:
 
           VALUES=components/apisix/values.yaml
           EXTERNAL_SECRET=components/apisix/externalsecret.yaml
+          INGRESS=components/apisix/ingress.yaml
           NAMESPACE=default
 
           if [ "${{ inputs.env }}" = "prod" ]; then
             VALUES=components/apisix/values-prod.yaml
             EXTERNAL_SECRET=components/apisix/externalsecret-prod.yaml
+            INGRESS=components/apisix/ingress-prod.yaml
             NAMESPACE=prod
           fi
 
@@ -162,6 +164,7 @@ jobs:
           echo "Namespace: $NAMESPACE"
           echo "ExternalSecret: $EXTERNAL_SECRET"
           echo "Values: $VALUES"
+          echo "Ingress: $INGRESS"
 
           kubectl apply \
             -n "$NAMESPACE" \
@@ -177,4 +180,10 @@ jobs:
             --version 2.17.0 \
             -n "$NAMESPACE" \
             --create-namespace \
-            -f "$VALUES"
+            -f "$VALUES" \
+            --wait \
+            --timeout 5m
+
+          kubectl apply \
+            -n "$NAMESPACE" \
+            -f "$INGRESS"
